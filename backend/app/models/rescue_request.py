@@ -59,8 +59,8 @@ class RescueRequest(TimestampMixin, Base):
         server_default=RequestStatus.PENDING.value,
     )
     contact_phone: Mapped[str | None] = mapped_column(String(32))
-    latitude: Mapped[float] = mapped_column(Float, nullable=False)
-    longitude: Mapped[float] = mapped_column(Float, nullable=False)
+    latitude: Mapped[float | None] = mapped_column(Float, nullable=True)
+    longitude: Mapped[float | None] = mapped_column(Float, nullable=True)
     address: Mapped[str | None] = mapped_column(String(255))
 
     event: Mapped[DisasterEvent | None] = relationship(back_populates="rescue_requests")

@@ -268,8 +268,6 @@ def test_dangling_assigned_by_is_rejected(db):
                          "latitude": 1, "longitude": 1}, "latitude"),
         (HazardReport, {"title": "t", "hazard_type": "flood", "severity": "low",
                         "latitude": 1, "longitude": 1}, "severity"),
-        (RescueRequest, {"latitude": 1, "longitude": 1}, "latitude"),
-        (RescueRequest, {"latitude": 1, "longitude": 1}, "longitude"),
         (RescueTeam, {"name": "n"}, "name"),
         (SafeLocation, {"name": "s", "location_type": "shelter",
                         "latitude": 1, "longitude": 1}, "location_type"),

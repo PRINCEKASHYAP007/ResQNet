@@ -27,7 +27,7 @@ settings = get_settings()
 app = FastAPI(
     title="Multi-Hazard Disaster Response & Rescue Platform API",
     description="Backend API for disaster response platform",
-    version="0.2.0",
+    version="0.6.0",
 )
 
 app.add_middleware(RequestIDMiddleware)
@@ -58,9 +58,10 @@ def root():
     """Root endpoint."""
     return {
         "message": "Multi-Hazard Disaster Response & Rescue Platform API",
-        "version": "0.2.0",
-        "phase": "Phase 2 - Backend Foundation",
+        "version": "0.6.0",
+        "phase": "Phase 6A - Backend and Database Stabilization",
     }
+
 
 
 @app.get("/health")
@@ -73,7 +74,7 @@ def health_check():
         "status": "healthy" if db_connected else "degraded",
         "database": "connected" if db_connected else "disconnected",
         "service": "backend",
-        "phase": "Phase 2",
+        "phase": "Phase 6A",
     }
 
 
@@ -81,6 +82,7 @@ def health_check():
 def readiness_check(request: Request):
     """Check whether the application is ready to serve requests."""
 
+    request_id = getattr(request.state, "request_id", None)
     db_connected = session.check_db_connection()
 
     if not db_connected:
@@ -89,7 +91,18 @@ def readiness_check(request: Request):
             content={
                 "status": "not ready",
                 "reason": "Database connection is unavailable",
-                "request_id": getattr(request.state, "request_id", None),
+                "request_id": request_id,
+            },
+        )
+
+    tables_ready = session.check_db_tables_exist()
+    if not tables_ready:
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content={
+                "status": "not ready",
+                "reason": "Database schema is unavailable or migrations not applied",
+                "request_id": request_id,
             },
         )
 

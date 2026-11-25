@@ -14,3 +14,24 @@ node_modules/
 .DS_Store
 Thumbs.db
 .vscode/
+
+# Local environment files
+.env.local
+.env.*.local
+frontend/.env.local
+
+# Backup files
+*.bak
+*.backup
+*.bak.*
+*.backup.*
+*~
+
+# TypeScript build cache
+*.tsbuildinfo
+
+# ResQNet-specific backup files
+frontend/components/SafeRouteMapCanvas copy.tsx
+frontend/components/SafeRouteMapCanvas.before-*.tsx
+frontend/*.phase5-backup
+frontend/*.phase5-security-backup

@@ -40,3 +40,16 @@ def check_db_connection() -> bool:
         return True
     except Exception:
         return False
+
+
+def check_db_tables_exist() -> bool:
+    """Check whether essential database schema tables exist (migrations applied)."""
+
+    try:
+        from sqlalchemy import inspect
+        inspector = inspect(engine)
+        tables = set(inspector.get_table_names())
+        essential = {"users", "disaster_events", "hazard_reports", "safe_locations"}
+        return essential.issubset(tables)
+    except Exception:
+        return False
