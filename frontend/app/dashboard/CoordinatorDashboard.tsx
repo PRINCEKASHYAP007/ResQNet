@@ -23,6 +23,13 @@ import {
   createRescueAssignment,
   getTeamAssignments,
   updateRescueAssignmentStatus,
+    MapDisasterEvent,
+  DisasterEventStatus,
+  DisasterHazardType,
+  DisasterSeverity,
+  getDisasterEvents,
+  createDisasterEvent,
+  updateDisasterEvent,
 } from "@/lib/api";
 
 interface CoordinatorDashboardProps {
@@ -73,6 +80,20 @@ export default function CoordinatorDashboard({
   const [assignments, setAssignments] = useState<RescueAssignment[]>([]);
   const [members, setMembers] = useState<TeamMember[]>([]);
 
+    const [disasterEvents, setDisasterEvents] = useState<MapDisasterEvent[]>([]);
+
+  const [disasterName, setDisasterName] = useState("");
+  const [disasterDescription, setDisasterDescription] = useState("");
+  const [disasterHazard, setDisasterHazard] = useState<DisasterHazardType>("flood");
+  const [disasterSeverity, setDisasterSeverity] = useState<DisasterSeverity>("high");
+  const [disasterStatus, setDisasterStatus] = useState<DisasterEventStatus>("active");
+  const [disasterLatitude, setDisasterLatitude] = useState("");
+  const [disasterLongitude, setDisasterLongitude] = useState("");
+  const [disasterRadius, setDisasterRadius] = useState("");
+  const [disasterLocation, setDisasterLocation] = useState("");
+  const [creatingDisaster, setCreatingDisaster] = useState(false);
+  const [updatingDisaster, setUpdatingDisaster] = useState<number | null>(null);
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -109,7 +130,7 @@ export default function CoordinatorDashboard({
       setError("");
 
       try {
-        const [requestData, teamData] = await Promise.all([
+        const [requestData, teamData, disasterData] = await Promise.all([
           getAllRescueRequests(authToken, {
             status: statusFilter
               ? (statusFilter as RescueStatus)
@@ -121,10 +142,12 @@ export default function CoordinatorDashboard({
             offset: 0,
           }),
           getRescueTeams(authToken, { limit: 100, offset: 0 }),
+          getDisasterEvents(authToken),
         ]);
 
         setRequests(requestData);
         setTeams(teamData);
+        setDisasterEvents(disasterData);
       } catch (err) {
         setError(errorMessage(err));
       } finally {
@@ -213,6 +236,93 @@ export default function CoordinatorDashboard({
       setCreatingTeam(false);
     }
   }
+
+
+  async function handleCreateDisaster(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    const latitude = Number(disasterLatitude);
+    const longitude = Number(disasterLongitude);
+    const radius = disasterRadius.trim() ? Number(disasterRadius) : null;
+
+    if (!disasterName.trim()) {
+      setError("Please enter a disaster event name.");
+      return;
+    }
+
+    if (
+      !disasterLatitude.trim() ||
+      !disasterLongitude.trim() ||
+      !Number.isFinite(latitude) ||
+      latitude < -90 ||
+      latitude > 90 ||
+      !Number.isFinite(longitude) ||
+      longitude < -180 ||
+      longitude > 180
+    ) {
+      setError("Enter valid latitude and longitude coordinates.");
+      return;
+    }
+
+    if (radius !== null && (!Number.isFinite(radius) || radius <= 0)) {
+      setError("Radius must be a number greater than zero.");
+      return;
+    }
+
+    setCreatingDisaster(true);
+    setError("");
+    setNotice("");
+
+    try {
+      await createDisasterEvent(token, {
+        name: disasterName.trim(),
+        description: disasterDescription.trim() || null,
+        hazard_type: disasterHazard,
+        severity: disasterSeverity,
+        status: disasterStatus,
+        latitude,
+        longitude,
+        radius_km: radius,
+        location_name: disasterLocation.trim() || null,
+      });
+
+      setDisasterName("");
+      setDisasterDescription("");
+      setDisasterLatitude("");
+      setDisasterLongitude("");
+      setDisasterRadius("");
+      setDisasterLocation("");
+
+      setNotice("Disaster event created successfully.");
+      await refreshDashboard();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setCreatingDisaster(false);
+    }
+  }
+
+
+  async function handleDisasterStatus(
+    disasterId: number,
+    status: DisasterEventStatus
+  ) {
+    setUpdatingDisaster(disasterId);
+    setError("");
+    setNotice("");
+
+    try {
+      await updateDisasterEvent(token, disasterId, { status });
+      setNotice(`Disaster event #${disasterId} status updated successfully.`);
+      await refreshDashboard();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setUpdatingDisaster(null);
+    }
+  }
+
+
 
   async function handleAddMember(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -435,6 +545,10 @@ export default function CoordinatorDashboard({
           <a href="#operations-map" className="rq-coord-side-link">
             <span aria-hidden="true">⚲</span> Operations map
           </a>
+          <a href="#disaster-events" className="rq-coord-side-link">
+            <span aria-hidden="true">◇</span>
+            Disaster Events
+          </a>
           <a href="#incidents" className="rq-coord-side-link">
             <span aria-hidden="true">⌁</span> SOS incidents
           </a>
@@ -522,6 +636,212 @@ export default function CoordinatorDashboard({
                   onOpenTeamWorkspace={handleLoadTeamDetails}
                 />
               </Reveal>
+
+
+              <Reveal className="rq-coord-section" from="up" delay={50}>
+                <div className="rq-coord-section-heading" id="disaster-events">
+                  <div>
+                    <p className="rq-coord-eyebrow">HAZARD MANAGEMENT</p>
+                    <h2>Disaster Events</h2>
+                    <p>Register and monitor active natural disasters and other hazards.</p>
+                  </div>
+                  <span className="rq-coord-count">{disasterEvents.length} events</span>
+                </div>
+
+                <div className="rq-coord-form-grid">
+                  <form className="rq-coord-form" onSubmit={handleCreateDisaster}>
+                    <div className="rq-coord-form-title">
+                      <span>01</span>
+                      <div>
+                        <h3>Create a disaster event</h3>
+                        <p>Register a hazard with its location and severity.</p>
+                      </div>
+                    </div>
+
+                    <label>
+                      <span>Event name</span>
+                      <input
+                        value={disasterName}
+                        onChange={(event) => setDisasterName(event.target.value)}
+                        placeholder="Example: Mississippi Flood Warning"
+                        maxLength={200}
+                        required
+                      />
+                    </label>
+
+                    <label>
+                      <span>Description <em>Optional</em></span>
+                      <textarea
+                        value={disasterDescription}
+                        onChange={(event) => setDisasterDescription(event.target.value)}
+                        placeholder="Describe the reported hazard and its source."
+                        maxLength={5000}
+                      />
+                    </label>
+
+                    <label>
+                      <span>Hazard type</span>
+                      <select
+                        value={disasterHazard}
+                        onChange={(event) => setDisasterHazard(event.target.value as DisasterHazardType)}
+                      >
+                        <option value="flood">Flood</option>
+                        <option value="earthquake">Earthquake</option>
+                        <option value="cyclone">Cyclone</option>
+                        <option value="wildfire">Wildfire</option>
+                        <option value="landslide">Landslide</option>
+                        <option value="tsunami">Tsunami</option>
+                        <option value="heatwave">Heatwave</option>
+                        <option value="other">Other</option>
+                      </select>
+                    </label>
+
+                    <label>
+                      <span>Severity</span>
+                      <select
+                        value={disasterSeverity}
+                        onChange={(event) => setDisasterSeverity(event.target.value as DisasterSeverity)}
+                      >
+                        <option value="low">Low</option>
+                        <option value="moderate">Moderate</option>
+                        <option value="high">High</option>
+                        <option value="critical">Critical</option>
+                      </select>
+                    </label>
+
+                    <label>
+                      <span>Initial status</span>
+                      <select
+                        value={disasterStatus}
+                        onChange={(event) => setDisasterStatus(event.target.value as DisasterEventStatus)}
+                      >
+                        <option value="monitoring">Monitoring</option>
+                        <option value="active">Active</option>
+                        <option value="contained">Contained</option>
+                        <option value="resolved">Resolved</option>
+                      </select>
+                    </label>
+
+                    <label>
+                      <span>Location name <em>Optional</em></span>
+                      <input
+                        value={disasterLocation}
+                        onChange={(event) => setDisasterLocation(event.target.value)}
+                        placeholder="Example: Lafayette County, Mississippi, USA"
+                        maxLength={255}
+                      />
+                    </label>
+
+                    <div className="rq-coord-coord-grid">
+                      <label>
+                        <span>Latitude</span>
+                        <input
+                          type="number"
+                          step="any"
+                          min="-90"
+                          max="90"
+                          value={disasterLatitude}
+                          onChange={(event) => setDisasterLatitude(event.target.value)}
+                          placeholder="e.g. 34.5317"
+                          required
+                        />
+                      </label>
+
+                      <label>
+                        <span>Longitude</span>
+                        <input
+                          type="number"
+                          step="any"
+                          min="-180"
+                          max="180"
+                          value={disasterLongitude}
+                          onChange={(event) => setDisasterLongitude(event.target.value)}
+                          placeholder="e.g. -89.2983"
+                          required
+                        />
+                      </label>
+                    </div>
+
+                    <label>
+                      <span>Estimated radius in km <em>Optional</em></span>
+                      <input
+                        type="number"
+                        step="any"
+                        min="0.01"
+                        value={disasterRadius}
+                        onChange={(event) => setDisasterRadius(event.target.value)}
+                        placeholder="Example: 10"
+                      />
+                    </label>
+
+                    <button type="submit" disabled={creatingDisaster}>
+                      {creatingDisaster ? "Creating event..." : "Create disaster event"}
+                    </button>
+                  </form>
+
+                  <div className="rq-coord-form">
+                    <div className="rq-coord-form-title">
+                      <span>02</span>
+                      <div>
+                        <h3>Registered disaster events</h3>
+                        <p>Review events and update their response status.</p>
+                      </div>
+                    </div>
+
+                    {disasterEvents.length === 0 ? (
+                      <div className="rq-coord-empty">
+                        <strong>No disaster events registered</strong>
+                        <p>Create an event using the form to begin monitoring a hazard.</p>
+                      </div>
+                    ) : (
+                      <div className="rq-coord-assignment-list">
+                        {disasterEvents.map((disaster) => (
+                          <article key={disaster.id}>
+                            <div>
+                              <strong>{disaster.name}</strong>
+                              <span>
+                                {readable(disaster.hazard_type)} · {readable(disaster.severity)}
+                              </span>
+                              <small>
+                                {disaster.location_name || "Location not specified"}
+                              </small>
+                              <small>
+                                Coordinates: {disaster.latitude}, {disaster.longitude}
+                              </small>
+                              {disaster.radius_km !== null && (
+                                <small>Estimated radius: {disaster.radius_km} km</small>
+                              )}
+                              <small className={`rq-coord-status rq-coord-status-${disaster.status}`}>
+                                {readable(disaster.status)}
+                              </small>
+                            </div>
+
+                            <label>
+                              <span>Update event status</span>
+                              <select
+                                value={disaster.status}
+                                disabled={updatingDisaster === disaster.id}
+                                onChange={(event) => {
+                                  handleDisasterStatus(
+                                    disaster.id,
+                                    event.target.value as DisasterEventStatus
+                                  );
+                                }}
+                              >
+                                <option value="monitoring">Monitoring</option>
+                                <option value="active">Active</option>
+                                <option value="contained">Contained</option>
+                                <option value="resolved">Resolved</option>
+                              </select>
+                            </label>
+                          </article>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </Reveal>
+
 
               <Reveal className="rq-coord-section" from="up" delay={60}>
                 <div className="rq-coord-section-heading" id="incidents">

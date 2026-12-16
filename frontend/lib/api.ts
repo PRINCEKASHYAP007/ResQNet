@@ -623,3 +623,82 @@ export async function getSafeRouteMapData(token: string): Promise<SafeRouteMapDa
     openLocations: openLocations.filter((location) => location.status === "open"),
   };
 }
+
+
+export type DisasterHazardType =
+  | "flood"
+  | "earthquake"
+  | "cyclone"
+  | "wildfire"
+  | "landslide"
+  | "tsunami"
+  | "heatwave"
+  | "other";
+
+export type DisasterSeverity =
+  | "low"
+  | "moderate"
+  | "high"
+  | "critical";
+
+export interface DisasterEventCreate {
+  name: string;
+  description?: string | null;
+  hazard_type: DisasterHazardType;
+  severity: DisasterSeverity;
+  status: DisasterEventStatus;
+  latitude: number;
+  longitude: number;
+  radius_km?: number | null;
+  location_name?: string | null;
+  started_at?: string | null;
+}
+
+export interface DisasterEventUpdate {
+  name?: string;
+  description?: string | null;
+  hazard_type?: DisasterHazardType;
+  severity?: DisasterSeverity;
+  status?: DisasterEventStatus;
+  radius_km?: number | null;
+  location_name?: string | null;
+  ended_at?: string | null;
+}
+
+export async function getDisasterEvents(
+  token: string
+): Promise<MapDisasterEvent[]> {
+  return authenticatedRequest<MapDisasterEvent[]>(
+    "/api/v1/disasters?limit=200",
+    token
+  );
+}
+
+export async function createDisasterEvent(
+  token: string,
+  payload: DisasterEventCreate
+): Promise<MapDisasterEvent> {
+  return authenticatedRequest<MapDisasterEvent>(
+    "/api/v1/disasters",
+    token,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export async function updateDisasterEvent(
+  token: string,
+  disasterId: number,
+  payload: DisasterEventUpdate
+): Promise<MapDisasterEvent> {
+  return authenticatedRequest<MapDisasterEvent>(
+    `/api/v1/disasters/${disasterId}`,
+    token,
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }
+  );
+}
