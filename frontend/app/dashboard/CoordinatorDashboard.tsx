@@ -545,10 +545,10 @@ export default function CoordinatorDashboard({
           <a href="#operations-map" className="rq-coord-side-link">
             <span aria-hidden="true">⚲</span> Operations map
           </a>
-          <a href="#disaster-events" className="rq-coord-side-link">
-            <span aria-hidden="true">◇</span>
-            Disaster Events
-          </a>
+         <a href="/dashboard/safe-route-map" className="rq-coord-side-link">
+            <span aria-hidden="true">⌖</span>
+            Safe Route Map
+         </a>
           <a href="#incidents" className="rq-coord-side-link">
             <span aria-hidden="true">⌁</span> SOS incidents
           </a>

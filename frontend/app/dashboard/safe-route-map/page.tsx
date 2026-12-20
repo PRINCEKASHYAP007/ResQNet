@@ -138,7 +138,7 @@ export default function SafeRouteMapPage() {
       try {
         const user = await getCurrentUser(token);
         if (!active) return;
-        if (user.role.toLowerCase() !== "citizen") {
+        if (!["citizen", "coordinator", "admin", "rescuer"].includes(user.role.toLowerCase())) {
           router.replace("/dashboard");
           return;
         }
