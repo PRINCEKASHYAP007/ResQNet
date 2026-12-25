@@ -1,20 +1,31 @@
 import type {
   MapDisasterEvent,
   MapHazardReport,
-  MapSafeLocation,
   SafeRouteMapData,
 } from "./api";
 
+export interface RouteDestination {
+  id: string;
+  name: string;
+  address: string | null;
+  latitude: number;
+  longitude: number;
+}
+
 export interface RouteCandidate {
-  destination: MapSafeLocation;
-  coordinates: [number, number][]; // [latitude, longitude]
+  destination: RouteDestination;
+  coordinates: [number, number][];
   distanceMeters: number;
   durationSeconds: number;
-  /** Relative hazard-proximity penalty; lower is better. */
   riskPenalty: number;
-  /** Relative multi-criteria ranking value; lower is better. */
   selectionScore: number;
-  steps: Array<{ distanceMeters: number; durationSeconds: number; instruction: string; maneuver: string; location: [number, number] }>;
+  steps: Array<{
+    distanceMeters: number;
+    durationSeconds: number;
+    instruction: string;
+    maneuver: string;
+    location: [number, number];
+  }>;
 }
 
 export interface RouteScreeningResult {
@@ -179,7 +190,7 @@ function calculateHazardProximityPenalty(
 
 async function fetchRoadRoutes(
   origin: [number, number],
-  destination: MapSafeLocation
+  destination: RouteDestination
 ): Promise<RouteCandidate[]> {
   const coordinates = `${origin[1]},${origin[0]};${destination.longitude},${destination.latitude}`;
   const url =
@@ -265,74 +276,138 @@ function rankCandidates(
  * candidates by distance, estimated time and proximity to verified hazards.
  * This screens available records; it does not certify a route as safe.
  */
+
+function createExitDestinations(
+  event: MapDisasterEvent
+): RouteDestination[] {
+  const directions = [
+    { name: "North", bearing: 0 },
+    { name: "North-east", bearing: 45 },
+    { name: "East", bearing: 90 },
+    { name: "South-east", bearing: 135 },
+    { name: "South", bearing: 180 },
+    { name: "South-west", bearing: 225 },
+    { name: "West", bearing: 270 },
+    { name: "North-west", bearing: 315 },
+  ];
+
+  const distanceMeters = event.radius_km! * 1000 + 2000;
+  const angularDistance = distanceMeters / 6371000;
+  const latitude1 = event.latitude * Math.PI / 180;
+  const longitude1 = event.longitude * Math.PI / 180;
+
+  return directions.map((direction) => {
+    const bearing = direction.bearing * Math.PI / 180;
+
+    const latitude2 = Math.asin(
+      Math.sin(latitude1) * Math.cos(angularDistance) +
+      Math.cos(latitude1) * Math.sin(angularDistance) * Math.cos(bearing)
+    );
+
+    const longitude2 = longitude1 + Math.atan2(
+      Math.sin(bearing) * Math.sin(angularDistance) * Math.cos(latitude1),
+      Math.cos(angularDistance) - Math.sin(latitude1) * Math.sin(latitude2)
+    );
+
+    return {
+      id: `event-${event.id}-${direction.name}`,
+      name: `${direction.name} evacuation exit candidate`,
+      address: "Generated beyond the mapped disaster radius",
+      latitude: latitude2 * 180 / Math.PI,
+      longitude: longitude2 * 180 / Math.PI,
+    };
+  });
+}
+
 export async function findScreenedRoute(
   origin: [number, number],
   mapData: SafeRouteMapData
 ): Promise<RouteScreeningResult> {
-  if (mapData.openLocations.length === 0) {
+  if (mapData.disasters.length === 0) {
     return {
-      selected: null, checked: 0, blocked: 0, eligibleDestinations: 0,
-      reason: "No open safe locations are currently listed in ResQNet.",
+      selected: null,
+      checked: 0,
+      blocked: 0,
+      eligibleDestinations: 0,
+      reason: "No active or monitoring disaster boundaries are available. An evacuation route cannot be generated.",
     };
   }
 
   if (mapData.disasters.some((event) =>
-    event.radius_km === null || !Number.isFinite(event.radius_km) || event.radius_km <= 0
+    event.radius_km === null ||
+    !Number.isFinite(event.radius_km) ||
+    event.radius_km <= 0
   )) {
     return {
-      selected: null, checked: 0, blocked: 0, eligibleDestinations: 0,
+      selected: null,
+      checked: 0,
+      blocked: 0,
+      eligibleDestinations: 0,
       reason: "At least one active or monitoring disaster has no valid mapped radius. Route screening is paused rather than guessing its danger boundary.",
     };
   }
 
-  const destinations = mapData.openLocations
-    .filter((location) =>
-      Number.isFinite(location.latitude) &&
-      Number.isFinite(location.longitude) &&
-      location.latitude >= -90 && location.latitude <= 90 &&
-      location.longitude >= -180 && location.longitude <= 180 &&
-      (location.capacity <= 0 || location.current_occupancy < location.capacity)
-    )
-    .sort((a, b) =>
-      haversineMeters(origin[0], origin[1], a.latitude, a.longitude) -
-      haversineMeters(origin[0], origin[1], b.latitude, b.longitude)
-    )
-    .slice(0, MAX_DESTINATIONS_TO_CHECK);
+  const containingEvents = mapData.disasters.filter((event) =>
+    haversineMeters(
+      origin[0],
+      origin[1],
+      event.latitude,
+      event.longitude
+    ) <= event.radius_km! * 1000 + DISASTER_BOUNDARY_BUFFER_METERS
+  );
 
-  if (destinations.length === 0) {
+  if (containingEvents.length === 0) {
     return {
-      selected: null, checked: 0, blocked: 0, eligibleDestinations: 0,
-      reason: "No open safe location with usable coordinates and available or unspecified capacity is listed.",
+      selected: null,
+      checked: 0,
+      blocked: 0,
+      eligibleDestinations: 0,
+      reason: "Your location is not inside any currently mapped disaster boundary in ResQNet.",
     };
   }
+
+  const destinations = containingEvents
+    .flatMap(createExitDestinations)
+    .slice(0, MAX_DESTINATIONS_TO_CHECK);
 
   const responses = await Promise.allSettled(
     destinations.map((destination) => fetchRoadRoutes(origin, destination))
   );
+
   const routes = responses.flatMap((result) =>
     result.status === "fulfilled" ? result.value : []
   );
 
   if (routes.length === 0) {
     return {
-      selected: null, checked: 0, blocked: 0, eligibleDestinations: destinations.length,
-      reason: "The road-routing service did not return candidate routes. Check your connection and try again.",
+      selected: null,
+      checked: 0,
+      blocked: 0,
+      eligibleDestinations: destinations.length,
+      reason: "The road-routing service did not return candidate exit routes. Check your connection and try again.",
     };
   }
 
   const eligibleRoutes = routes.filter((route) =>
-    !hasHardHazardConflict(route.coordinates, mapData.disasters, mapData.verifiedHazards)
+    !hasHardHazardConflict(
+      route.coordinates,
+      mapData.disasters,
+      mapData.verifiedHazards
+    )
   );
 
   if (eligibleRoutes.length === 0) {
     return {
-      selected: null, checked: routes.length, blocked: routes.length,
+      selected: null,
+      checked: routes.length,
+      blocked: routes.length,
       eligibleDestinations: destinations.length,
       reason: "Every returned road alternative intersects a mapped danger buffer. No route is being presented as safe.",
     };
   }
 
   const ranked = rankCandidates(eligibleRoutes, mapData.verifiedHazards);
+
   return {
     selected: ranked[0],
     checked: routes.length,

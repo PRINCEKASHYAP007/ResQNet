@@ -316,9 +316,12 @@ export default function SafeRouteMapPage() {
               </div>
             ) : selectedRoute ? (
               <div className="rq-map-route-state">
-                <span className="rq-map-screened-label">SCREENED AGAINST AVAILABLE RECORDS</span>
+                                <span className="rq-map-screened-label">UNVERIFIED EVACUATION ROUTE</span>
                 <h2>{selectedRoute.destination.name}</h2>
-                <p>{selectedRoute.destination.address || "Listed open safe location"}</p>
+                <p>
+                  Generated exit point beyond the mapped disaster boundary.
+                  Follow official emergency instructions.
+                </p>
                 <div className="rq-map-route-metrics">
                   <div><strong>{formatDistance(selectedRoute.distanceMeters)}</strong><span>Road distance</span></div>
                   <div><strong>{formatDuration(selectedRoute.durationSeconds)}</strong><span>Estimated drive</span></div>
