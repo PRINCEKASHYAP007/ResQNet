@@ -93,6 +93,7 @@ export default function CoordinatorDashboard({
   const [disasterLocation, setDisasterLocation] = useState("");
   const [creatingDisaster, setCreatingDisaster] = useState(false);
   const [updatingDisaster, setUpdatingDisaster] = useState<number | null>(null);
+  const [disasterRadiusEdits, setDisasterRadiusEdits] = useState<Record<number, string>>({});
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -321,6 +322,42 @@ export default function CoordinatorDashboard({
       setUpdatingDisaster(null);
     }
   }
+
+  async function handleDisasterRadius(disasterId: number) {
+  const radius = Number(disasterRadiusEdits[disasterId]);
+
+  if (
+    !disasterRadiusEdits[disasterId]?.trim() ||
+    !Number.isFinite(radius) ||
+    radius <= 0
+  ) {
+    setError("Enter a valid positive disaster radius in kilometres.");
+    return;
+  }
+
+  setUpdatingDisaster(disasterId);
+  setError("");
+  setNotice("");
+
+  try {
+    await updateDisasterEvent(token, disasterId, {
+      radius_km: radius,
+    });
+
+    setNotice(`Disaster event #${disasterId} radius updated successfully.`);
+    await refreshDashboard();
+
+    setDisasterRadiusEdits((previous) => {
+      const next = { ...previous };
+      delete next[disasterId];
+      return next;
+    });
+  } catch (err) {
+    setError(errorMessage(err));
+  } finally {
+    setUpdatingDisaster(null);
+  }
+}
 
 
 
@@ -811,6 +848,39 @@ export default function CoordinatorDashboard({
                               {disaster.radius_km !== null && (
                                 <small>Estimated radius: {disaster.radius_km} km</small>
                               )}
+                              <div>
+  <label>
+    <span>Edit estimated radius (km)</span>
+
+    <input
+      type="number"
+      min="0.1"
+      step="0.1"
+      placeholder="Enter radius in km"
+      value={
+        disasterRadiusEdits[disaster.id] ??
+        String(disaster.radius_km ?? "")
+      }
+      onChange={(event) => {
+        setDisasterRadiusEdits((previous) => ({
+          ...previous,
+          [disaster.id]: event.target.value,
+        }));
+      }}
+      disabled={updatingDisaster === disaster.id}
+    />
+  </label>
+
+  <button
+    type="button"
+    disabled={updatingDisaster === disaster.id}
+    onClick={() => handleDisasterRadius(disaster.id)}
+  >
+    {updatingDisaster === disaster.id
+      ? "Updating..."
+      : "Save radius"}
+  </button>
+</div>
                               <small className={`rq-coord-status rq-coord-status-${disaster.status}`}>
                                 {readable(disaster.status)}
                               </small>
